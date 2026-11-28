@@ -1,5 +1,6 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
+import com.bm.copilot.common.TooManyRequestsException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

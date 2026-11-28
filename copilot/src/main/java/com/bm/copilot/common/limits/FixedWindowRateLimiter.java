@@ -1,5 +1,6 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
+import com.bm.copilot.common.TooManyRequestsException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
