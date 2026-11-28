@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Banque Misr Copilot - Complete API",
-    "description": "JWT and role security, Markdown/PDF ingestion, cited and refused copilot answers, AI usage, health/readiness, and API documentation.",
+    "description": "Authentication, Markdown/PDF ingestion, grounded copilot answers, employee requests, supervisor approvals, simulated execution, AI usage, and operations.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -9,9 +9,12 @@
     { "key": "employeeToken", "value": "" },
     { "key": "supervisorToken", "value": "" },
     { "key": "correlationId", "value": "" },
-    { "key": "markdownFile", "value": "D:\\ITI-Graduation-Project\\graduation-project\\copilot\\docs-src\\01-card-services-handbook.md" },
-    { "key": "pdfFile", "value": "D:\\ITI-Graduation-Project\\graduation-project\\copilot\\docs-src\\16-synthetic-fee-schedule.pdf" },
-    { "key": "unsupportedFile", "value": "D:\\ITI-Graduation-Project\\graduation-project\\copilot\\postman\\unsupported.txt" }
+    { "key": "markdownFile", "value": "" },
+    { "key": "pdfFile", "value": "" },
+    { "key": "unsupportedFile", "value": "" },
+    { "key": "requestId", "value": "" },
+    { "key": "rejectedRequestId", "value": "" },
+    { "key": "editedRequestId", "value": "" }
   ],
   "item": [
     {
@@ -330,6 +333,270 @@
           "event": [{ "listen": "test", "script": { "exec": [
             "pm.test('Supervisor AI usage access returns 200', function () { pm.response.to.have.status(200); });",
             "pm.expect(pm.response.json()).to.be.an('array').that.is.not.empty;"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Service requests and approvals",
+      "description": "Run in order after the employee and supervisor login requests. Covers draft validation, employee ownership, supervisor authorization, approval, rejection, edit-and-approve, and duplicate execution.",
+      "item": [
+        {
+          "name": "Employee creates a card-service draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{employeeToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category\": \"CARD_SERVICE\",\n  \"customerReference\": \"CUST-1001\",\n  \"cardLastFour\": \"4821\",\n  \"description\": \"Customer lost their debit card; block it and issue a replacement.\"\n}" },
+            "url": "{{baseUrl}}/api/requests"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Draft is created', function () { pm.response.to.have.status(201); });",
+            "const body = pm.response.json();",
+            "pm.expect(body.status).to.eql('DRAFT');",
+            "pm.collectionVariables.set('requestId', body.id);"
+          ] } }]
+        },
+        {
+          "name": "Reject an incomplete card request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{employeeToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category\": \"CARD_SERVICE\",\n  \"description\": \"Replace a lost card\"\n}" },
+            "url": "{{baseUrl}}/api/requests"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Missing card digits returns validation error', function () { pm.response.to.have.status(400); });",
+            "pm.expect(pm.response.json().code).to.eql('VALIDATION_FAILED');"
+          ] } }]
+        },
+        {
+          "name": "Employee submits the request",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/requests/{{requestId}}/submit"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Request enters approval queue', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().status).to.eql('PENDING_APPROVAL');"
+          ] } }]
+        },
+        {
+          "name": "Employee cannot approve own request",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{requestId}}/approve"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Employee approval attempt is forbidden', function () { pm.response.to.have.status(403); });",
+            "pm.expect(pm.response.json().code).to.eql('FORBIDDEN');"
+          ] } }]
+        },
+        {
+          "name": "Employee cannot execute a request",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{requestId}}/execute"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Employee execution attempt is forbidden', function () { pm.response.to.have.status(403); });",
+            "pm.expect(pm.response.json().code).to.eql('FORBIDDEN');"
+          ] } }]
+        },
+        {
+          "name": "Employee lists own requests",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/requests/mine"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Own requests are listed', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().map(function (item) { return item.id; })).to.include(pm.collectionVariables.get('requestId'));"
+          ] } }]
+        },
+        {
+          "name": "Supervisor views approval queue",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/queue"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Approval queue is available', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().map(function (item) { return item.id; })).to.include(pm.collectionVariables.get('requestId'));"
+          ] } }]
+        },
+        {
+          "name": "Supervisor cannot execute before approval",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{requestId}}/execute"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Unapproved execution returns conflict', function () { pm.response.to.have.status(409); });",
+            "pm.expect(pm.response.json().code).to.eql('CONFLICT');"
+          ] } }]
+        },
+        {
+          "name": "Supervisor approves request",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{requestId}}/approve"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Request is approved', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().decision).to.eql('APPROVED');",
+            "pm.expect(pm.response.json().request.status).to.eql('APPROVED');"
+          ] } }]
+        },
+        {
+          "name": "Employee reads request and its history",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/requests/{{requestId}}"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Request details and history are available', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().request.id).to.eql(pm.collectionVariables.get('requestId'));",
+            "pm.expect(pm.response.json().history).to.be.an('array').that.is.not.empty;"
+          ] } }]
+        },
+        {
+          "name": "Supervisor executes approved request",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{requestId}}/execute"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Approved request executes once', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().status).to.eql('EXECUTED');"
+          ] } }]
+        },
+        {
+          "name": "Duplicate execution is rejected",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{requestId}}/execute"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Duplicate execution returns conflict', function () { pm.response.to.have.status(409); });",
+            "pm.expect(pm.response.json().code).to.eql('CONFLICT');"
+          ] } }]
+        },
+        {
+          "name": "Employee creates a request for rejection",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{employeeToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category\": \"ACCOUNT_SERVICE\",\n  \"customerReference\": \"CUST-2002\",\n  \"description\": \"Update the customer's account contact details.\"\n}" },
+            "url": "{{baseUrl}}/api/requests"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Rejection flow draft is created', function () { pm.response.to.have.status(201); });",
+            "pm.collectionVariables.set('rejectedRequestId', pm.response.json().id);"
+          ] } }]
+        },
+        {
+          "name": "Submit request for rejection flow",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/requests/{{rejectedRequestId}}/submit"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Rejection flow request is submitted', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().status).to.eql('PENDING_APPROVAL');"
+          ] } }]
+        },
+        {
+          "name": "Supervisor rejects request with a reason",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Customer reference could not be verified.\"\n}" },
+            "url": "{{baseUrl}}/api/approvals/{{rejectedRequestId}}/reject"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Request is rejected', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().decision).to.eql('REJECTED');"
+          ] } }]
+        },
+        {
+          "name": "Rejected request cannot execute",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/approvals/{{rejectedRequestId}}/execute"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Rejected request execution is blocked', function () { pm.response.to.have.status(409); });",
+            "pm.expect(pm.response.json().code).to.eql('CONFLICT');"
+          ] } }]
+        },
+        {
+          "name": "Employee creates a request for edit-and-approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{employeeToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category\": \"ACCOUNT_SERVICE\",\n  \"customerReference\": \"CUST-3003\",\n  \"description\": \"Update the customer's account contact details.\"\n}" },
+            "url": "{{baseUrl}}/api/requests"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Edit-and-approve draft is created', function () { pm.response.to.have.status(201); });",
+            "pm.collectionVariables.set('editedRequestId', pm.response.json().id);"
+          ] } }]
+        },
+        {
+          "name": "Submit request for edit-and-approve",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeeToken}}" }],
+            "url": "{{baseUrl}}/api/requests/{{editedRequestId}}/submit"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Edit-and-approve request is submitted', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().status).to.eql('PENDING_APPROVAL');"
+          ] } }]
+        },
+        {
+          "name": "Supervisor edits and approves request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"customerReference\": \"CUST-3004\"\n}" },
+            "url": "{{baseUrl}}/api/approvals/{{editedRequestId}}/edit-and-approve"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Supervisor edits and approves request', function () { pm.response.to.have.status(200); });",
+            "pm.expect(pm.response.json().decision).to.eql('APPROVED');",
+            "pm.expect(pm.response.json().request.status).to.eql('APPROVED');",
+            "pm.expect(pm.response.json().request.customerReference).to.eql('CUST-3004');"
           ] } }]
         }
       ]

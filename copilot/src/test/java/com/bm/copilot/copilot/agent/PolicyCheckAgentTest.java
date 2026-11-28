@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Uses Developer B's real validator, so these tests show what the orchestrator will accept. */
+/** Uses the production validator to verify which answers the orchestrator accepts. */
 class PolicyCheckAgentTest {
 
     private final PolicyCheckAgent agent = new PolicyCheckAgent(new PolicyValidationAgent());

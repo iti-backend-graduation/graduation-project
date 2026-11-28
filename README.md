@@ -9,7 +9,11 @@ An internal banking operations copilot built as a **Java/Spring Boot backend app
 
 ## Project Status
 
-**In active development.** The features and architecture below describe the project requirements and implementation direction.
+**Core capstone implementation and acceptance tests are complete.** The repository
+includes a Docker Compose deployment for local evaluation. It is an educational
+simulation, not a production banking deployment; production identity, secret
+management, network policy, and operational infrastructure must be configured
+before any public deployment.
 
 ## Objectives
 
@@ -77,25 +81,23 @@ Agent boundaries, restricted tools, typed messages, termination conditions, iter
 - Repeatable evaluation suite with **at least 15 cases**, covering retrieval/citations, refusal, ambiguity, prompt injection, invalid requests, unauthorized actions, duplicate execution, and agent failures.
 - Report measured retrieval hit rate, groundedness, refusal correctness, and known limitations.
 
-## Planned Technology Stack
+## Implemented Technology Stack
 
 | Area | Technology |
 | --- | --- |
-| Language | Java 17+ |
-| Backend | Spring Boot, Spring MVC |
+| Language | Java 21 |
+| Backend | Spring Boot 4.1.2, Spring MVC |
 | Persistence | Spring Data JPA / Hibernate |
-| Database | PostgreSQL with compatible vector-search support |
+| Database | PostgreSQL 16 with pgvector |
 | Security | Spring Security |
-| AI | Spring AI with a supported LLM provider |
-| Build | Maven |
+| AI | Spring AI 2.0.2 with Google Gemini |
+| Build | Maven Wrapper |
 | Testing | JUnit 5, Mockito, Spring Boot Test |
-| Operations | Docker, Spring Boot Actuator |
+| Operations | Docker Compose, Spring Boot Actuator |
 
-*Specific versions, the vector-search solution, LLM provider, and authentication mechanism will be finalized during implementation.*
+## Architecture
 
-## Proposed Architecture
-
-A **modular Spring Boot monolith** is the recommended baseline. Logical modules:
+A **modular Spring Boot monolith** organized into these logical modules:
 
 ```text
 identity         Authentication, users, roles, permissions
@@ -107,17 +109,6 @@ approval         Supervisor review and simulated execution
 audit            Request tracing, activity history, AI usage
 ```
 
-This is a logical module plan, **not** a claim about the current repository structure.
-
-## Development Roadmap
-
-| Week | Focus | Target outcome |
-| --- | --- | --- |
-| 1 | Backend foundation, authentication, database model, document ingestion | Secured application and initial searchable knowledge base |
-| 2 | Hybrid retrieval, grounded answers, citations, refusal behavior | Working AI copilot |
-| 3 | Service requests, permissions, approvals, audit trail | Employee-to-supervisor workflow |
-| 4 | Multi-agent orchestration, evaluation, testing, Docker, documentation | Demonstrable capstone project |
-
 ## Team Collaboration
 
 - Track work as [GitHub Issues](https://github.com/iti-backend-graduation/graduation-project/issues).
@@ -128,42 +119,53 @@ This is a logical module plan, **not** a claim about the current repository stru
 
 ## Getting Started
 
-The application is under active development. Setup instructions, environment variables, local database configuration, Maven commands, Docker usage, API documentation, and the repeatable demo scenario will be maintained here as the implementation is completed.
+The application can be built and run locally or with Docker Compose. The
+included demo accounts and passwords are synthetic and intended only for local
+evaluation.
 
 **Do not use real banking data or commit credentials, API keys, or other secrets.**
 
 ### Local setup
 
-1. Start PostgreSQL with pgvector:
+1. Copy the example environment file and set a strong `JWT_SECRET` (at least
+   32 characters) and a valid `GEMINI_API_KEY`:
 
 ```powershell
 cd copilot
-docker compose up -d db
+Copy-Item .env.example .env
 ```
 
-2. Set local environment values in `copilot/.env`:
-
-```properties
-DB_PASSWORD=1234
-DB_USER=copilot
-DB_NAME=copilot
-JWT_SECRET=replace-with-at-least-32-characters
-GEMINI_API_KEY=your-local-gemini-key
-```
-
-3. Run the application:
+2. Start the application and PostgreSQL with Docker Compose:
 
 ```powershell
-cd copilot
-.\mvnw spring-boot:run
+docker compose up --build -d
 ```
 
-4. Run all tests:
+3. Check readiness:
 
 ```powershell
-cd copilot
-.\mvnw test
+Invoke-RestMethod http://localhost:8080/actuator/health/readiness
 ```
+
+To stop the services while retaining database data, run `docker compose down`.
+The Compose defaults and seeded demo accounts are for local evaluation only;
+replace every example secret before deploying anywhere shared. Set a valid
+Gemini key before using chat or document ingestion.
+
+To run the application directly instead of in a container, keep PostgreSQL
+running (start it with `docker compose up -d db`) and use:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Run the complete test suite with `.\mvnw.cmd test`. The live-model evaluations
+are opt-in; see [Evaluation](#evaluation).
+
+Import [`copilot/postman/copilot-api.postman_collection.json`](copilot/postman/copilot-api.postman_collection.json)
+into Postman for authentication, document, copilot, request, approval, and
+operations API examples. Configure the local document file paths in the
+collection variables before running ingestion requests.
 
 The Gemini embedding model is `gemini-embedding-001`; document chunks use 768
 dimensions. Flyway migration V21 switches the existing vector schema and removes
@@ -244,7 +246,7 @@ resulting PDF pages and adds the physical pages in source PDFs. It prints the
 browser version and exits unsuccessfully if the total is outside 60–80 pages.
 The generated PDF is written to the ignored `copilot/target/` directory.
 
-Most recent real Gemini-backed orchestrator run (21 cases; 27 Nov 2026), using
+Most recent real Gemini-backed orchestrator run (21 cases; 28 Nov 2026), using
 the current evaluation cases and separate outcome metrics:
 
 | Metric | Result |
@@ -262,6 +264,9 @@ expected support FAQ for `support-01` and directly answering the revised
 account-opening question. Full per-case results are in
 [`copilot/eval/copilot-results.md`](copilot/eval/copilot-results.md). The real
 Gemini evaluation requires Docker and a locally configured `GEMINI_API_KEY`.
+On 28 Nov 2026, the full `.\mvnw.cmd test` suite passed (253 tests, 0 failures,
+0 errors, 2 live-model tests skipped by default); both live-model evaluations
+were also run separately and passed.
 
 ### Known limitations
 

@@ -19,7 +19,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Real-model probe for clarifying questions, kept apart from Developer B's dataset. Each question goes through
+ * Real-model probe for clarifying questions. Each question goes through
  * the orchestrator twice, because the model can vary between runs even at temperature 0.
  * Run with: ./mvnw test -Dtest=ClarificationProbeTest -Deval=true
  */
@@ -91,6 +91,7 @@ class ClarificationProbeTest {
         }
         md.append("\nAs expected: ").append(asExpected).append('/').append(RUNS * PROBES.size()).append('\n');
         Files.writeString(Path.of("eval/clarification-probe.md"), md.toString(), StandardCharsets.UTF_8);
+        assertThat(asExpected).as("clarification probe outcomes").isEqualTo(RUNS * PROBES.size());
     }
 
     private void ingestCorpus() throws Exception {
