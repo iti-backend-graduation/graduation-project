@@ -6,7 +6,7 @@ import com.bm.copilot.retrieval.RetrievedChunk;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/** Policy Validation Agent: hands the answer and its cited evidence to Developer B's validator. */
+/** Policy Validation Agent: checks the answer against its cited evidence. */
 @Component
 public class PolicyCheckAgent implements Agent<PolicyCheckAgent.Input, ValidationResult> {
 
