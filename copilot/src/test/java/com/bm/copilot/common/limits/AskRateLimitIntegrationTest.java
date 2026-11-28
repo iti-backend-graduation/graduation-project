@@ -1,4 +1,4 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;

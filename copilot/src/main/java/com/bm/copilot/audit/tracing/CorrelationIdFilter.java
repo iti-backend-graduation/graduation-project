@@ -1,4 +1,4 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.tracing;
 
 import com.bm.copilot.common.CorrelationId;
 import jakarta.servlet.FilterChain;

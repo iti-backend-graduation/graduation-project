@@ -1,4 +1,4 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;

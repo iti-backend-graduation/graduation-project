@@ -1,4 +1,4 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.event;
 
 import java.util.List;
 import java.util.UUID;

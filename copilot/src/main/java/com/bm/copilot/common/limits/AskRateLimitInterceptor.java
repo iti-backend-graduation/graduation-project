@@ -1,4 +1,4 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
