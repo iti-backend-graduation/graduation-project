@@ -1,5 +1,7 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.usage;
 
+import com.bm.copilot.audit.AiUsageCommand;
+import com.bm.copilot.audit.AiUsageService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

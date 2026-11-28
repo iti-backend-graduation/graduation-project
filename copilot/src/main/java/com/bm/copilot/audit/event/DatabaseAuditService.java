@@ -1,5 +1,8 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.event;
 
+import com.bm.copilot.common.CorrelationId;
+import com.bm.copilot.audit.AuditEventCommand;
+import com.bm.copilot.audit.AuditService;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -42,7 +45,7 @@ class DatabaseAuditService implements AuditService {
                 event.entityType(),
                 event.entityId(),
                 event.details(),
-                MDC.get(DatabaseAiUsageService.CORRELATION_ID_KEY)));
+                MDC.get(CorrelationId.KEY)));
     }
 
     private static boolean isBlank(String value) {

@@ -1,4 +1,4 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.tracing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

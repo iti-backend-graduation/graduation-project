@@ -1,5 +1,6 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.event;
 
+import com.bm.copilot.audit.AuditService;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;

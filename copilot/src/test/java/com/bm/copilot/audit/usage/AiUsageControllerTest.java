@@ -1,5 +1,7 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.usage;
 
+import com.bm.copilot.audit.AiUsageCommand;
+import com.bm.copilot.audit.AiUsageService;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;

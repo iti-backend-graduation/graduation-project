@@ -1,5 +1,8 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.event;
 
+import com.bm.copilot.common.CorrelationId;
+import com.bm.copilot.audit.AuditEventCommand;
+import com.bm.copilot.audit.AuditService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -38,7 +41,7 @@ class DatabaseAuditServiceTest {
 
     @AfterEach
     void clearLoggingContext() {
-        MDC.remove(DatabaseAiUsageService.CORRELATION_ID_KEY);
+        MDC.remove(CorrelationId.KEY);
     }
 
     @Test
@@ -46,7 +49,7 @@ class DatabaseAuditServiceTest {
         String entityId = UUID.randomUUID().toString();
         String correlationId = UUID.randomUUID().toString();
         UUID actorId = UUID.randomUUID();
-        MDC.put(DatabaseAiUsageService.CORRELATION_ID_KEY, correlationId);
+        MDC.put(CorrelationId.KEY, correlationId);
 
         service.record(new AuditEventCommand(actorId, "SERVICE_REQUEST_APPROVED", ENTITY_TYPE, entityId,
                 Map.of("from", "PENDING_APPROVAL", "to", "APPROVED", "editedFields", 2)));
