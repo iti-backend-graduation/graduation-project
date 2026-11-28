@@ -1,5 +1,6 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
+import com.bm.copilot.common.PayloadTooLargeException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Locale;

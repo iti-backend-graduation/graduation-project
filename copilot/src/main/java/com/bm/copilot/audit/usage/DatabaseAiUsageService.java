@@ -1,5 +1,7 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.usage;
 
+import com.bm.copilot.audit.AiUsageCommand;
+import com.bm.copilot.audit.AiUsageService;
 import com.bm.copilot.common.CorrelationId;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;

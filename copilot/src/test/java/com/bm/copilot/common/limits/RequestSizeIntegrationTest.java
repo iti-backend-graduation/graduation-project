@@ -1,4 +1,4 @@
-package com.bm.copilot.common;
+package com.bm.copilot.common.limits;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;

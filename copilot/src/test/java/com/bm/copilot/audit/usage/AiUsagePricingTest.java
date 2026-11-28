@@ -1,4 +1,4 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

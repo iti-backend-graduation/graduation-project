@@ -1,4 +1,4 @@
-package com.bm.copilot.audit;
+package com.bm.copilot.audit.usage;
 
 import java.math.BigDecimal;
 import java.time.Instant;
