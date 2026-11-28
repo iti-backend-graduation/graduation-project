@@ -1,4 +1,4 @@
-# Dev B Evaluation and Corpus Report
+# Copilot Evaluation and Corpus Report
 
 ## Corpus
 
@@ -46,7 +46,7 @@ for clean nonblank text, size limits, and section metadata.
 
 ## Real retrieval and copilot metrics
 
-The latest real Gemini run (27 Nov 2026) exercised retrieval, generation,
+The latest real Gemini run (28 Nov 2026) exercised retrieval, generation,
 orchestration, and model-judged grounding across the revised 21-case copilot
 evaluation set. The test completed successfully and met the acceptance
 thresholds below.
@@ -89,7 +89,7 @@ These thresholds preserve the historical retrieval/answer baseline while
 requiring the two identified case-level fixes and exact handling of
 refusal-versus-clarification expectations.
 
-The final 27 Nov 2026 run met every threshold: Hit@5 13/13, expected answers
+The final 28 Nov 2026 run met every threshold: Hit@5 13/13, expected answers
 13/13 (including direct answer for `account-01`), expected refusals 7/7,
 expected clarifications 1/1, expected-document citations 13/13, citation
 validity 13/13, and groundedness 13/13.
@@ -117,6 +117,10 @@ count as a correct refusal.
   768-dimensional embedder to verify two documents and duplicate ingestion.
 - Live Markdown and PDF smoke tests use Gemini embeddings and verify 201/200
   ingestion behavior and document listing.
+- On 28 Nov 2026, `.\mvnw.cmd test` completed with 253 tests, 0 failures, 0
+  errors, and 2 skipped. The skipped live-model evaluations were run separately:
+  the 21-case copilot evaluation passed, and the clarification probe returned
+  all 12 expected outcomes across two runs.
 
 ## Known limitations
 
@@ -129,7 +133,7 @@ count as a correct refusal.
 - `eval/cases.json` has 10 request/workflow/authorization/agent scenarios that
   are not copilot question-answer cases. The two agent-failure cases are now
   tied to executable orchestrator fallback tests.
-- The request and approval scenarios are verified by Dev D's automated tests,
+- The request and approval scenarios are verified by the workflow integration tests,
   not by the copilot evaluation runner:
   `unauthorized-approve-01` and `unauthorized-execute-01` by
   `ApprovalWorkflowIntegrationTest.anEmployeeCannotApproveRejectOrExecuteThroughTheApi`
