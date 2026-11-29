@@ -124,8 +124,7 @@ public class CopilotService {
 
     /** Stops a document from closing its own source tag and smuggling in text that looks like ours. */
     private static String escape(String value) {
-        return value == null ? "" : value.replace("<", "&lt;").replace(">", "&gt;").replace("\"", "'");
-    }
+        return value == null ? "" : value.replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");    }
 
     private void recordUsage(ChatResponse response) {
         if (response == null || response.getMetadata() == null) {
@@ -135,8 +134,13 @@ public class CopilotService {
         if (usage == null) {
             return;
         }
-        aiUsageService.record(new AiUsageCommand("ANSWER_GENERATION", response.getMetadata().getModel(),
-                toInt(usage.getPromptTokens()), toInt(usage.getCompletionTokens())));
+        try {
+            aiUsageService.record(new AiUsageCommand("ANSWER_GENERATION", response.getMetadata().getModel(),
+                    toInt(usage.getPromptTokens()), toInt(usage.getCompletionTokens())));
+        } catch (RuntimeException e) {
+            // The answer is already generated: losing the usage row must not cost the employee the answer.
+            log.error("Could not record AI usage for step ANSWER_GENERATION", e);
+        }
     }
 
     private static int toInt(Integer value) {
