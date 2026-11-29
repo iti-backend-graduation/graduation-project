@@ -7,10 +7,12 @@ import com.bm.copilot.retrieval.RetrievedChunk;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,8 +27,9 @@ import org.springframework.stereotype.Service;
  *   <li>At most {@value #MAX_ATTEMPTS} attempts; the second and third search wider. The run ends when an answer
  *       passes the policy check, the model refuses, or the model asks a clarifying question (there is no claim
  *       to check yet); after the last failed check it refuses.</li>
- *   <li>Every step has a timeout. Any failure or timeout falls back to the plain answer flow, which is still
- *       policy-checked.</li>
+ *   <li>Every step has a timeout, and a step that runs past it is interrupted, so a slow model call does not keep
+ *       running in the background. Any failure or timeout falls back to the plain answer flow, which is still
+ *       policy-checked and whose steps have the same timeout.</li>
  *   <li>Agents only read and draft: nothing here can submit, approve or execute a service request.</li>
  * </ul>
  */
@@ -94,14 +97,15 @@ public class CopilotOrchestrator {
         return answer.withRequestDraft(draft);
     }
 
-    /** Plain retrieve-and-answer, still checked against policy. No retries and no request draft. */
+    /** Plain retrieve-and-answer, still checked against policy. No retries and no request draft; every step is timed. */
     private AskResponse fallback(String question) {
-        List<RetrievedChunk> evidence = copilotService.retrieve(question);
-        AskResponse answer = copilotService.answer(question, evidence);
+        List<RetrievedChunk> evidence = step("fallback-retrieval", () -> copilotService.retrieve(question));
+        AskResponse answer = step("fallback-answer", () -> copilotService.answer(question, evidence));
         if (answer.refused() || answer.needsClarification()) {
             return answer;
         }
-        ValidationResult check = policyCheckAgent.run(new PolicyCheckAgent.Input(answer.answer(), citedEvidence(answer, evidence)));
+        ValidationResult check = step("fallback-policy-check",
+                () -> policyCheckAgent.run(new PolicyCheckAgent.Input(answer.answer(), citedEvidence(answer, evidence))));
         return check.supported() ? answer : AskResponse.refusal();
     }
 
@@ -109,23 +113,42 @@ public class CopilotOrchestrator {
         return evidence.stream().filter(chunk -> answer.citations().contains(chunk.citation())).toList();
     }
 
-    /** Runs one step on its own thread with a timeout, carrying the logging context (correlation ID) along. */
+    /**
+     * Runs one step on its own thread with a timeout, carrying the logging context (correlation ID) along.
+     * A step that runs past its timeout is cancelled with an interrupt, so the abandoned work (for example a
+     * model call) stops instead of running on and costing a second call.
+     */
     private <T> T step(String name, Supplier<T> work) {
         Map<String, String> loggingContext = MDC.getCopyOfContextMap();
         long start = System.nanoTime();
-        T result = CompletableFuture.supplyAsync(() -> {
-                    if (loggingContext != null) {
-                        MDC.setContextMap(loggingContext);
-                    }
-                    try {
-                        return work.get();
-                    } finally {
-                        MDC.clear();
-                    }
-                }, executor)
-                .orTimeout(stepTimeout.toMillis(), TimeUnit.MILLISECONDS)
-                .join();
-        log.info("Orchestrator step {} finished in {} ms", name, (System.nanoTime() - start) / 1_000_000);
-        return result;
+        Future<T> future = executor.submit(() -> {
+            if (loggingContext != null) {
+                MDC.setContextMap(loggingContext);
+            }
+            try {
+                return work.get();
+            } finally {
+                MDC.clear();
+            }
+        });
+        try {
+            T result = future.get(stepTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            log.info("Orchestrator step {} finished in {} ms", name, (System.nanoTime() - start) / 1_000_000);
+            return result;
+        } catch (TimeoutException e) {
+            // CompletableFuture.cancel(true) would not interrupt the thread; a Future from submit() does.
+            future.cancel(true);
+            throw new IllegalStateException("Orchestrator step " + name + " timed out after "
+                    + stepTimeout.toMillis() + " ms");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException failure) {
+                throw failure;
+            }
+            throw new IllegalStateException("Orchestrator step " + name + " failed", e.getCause());
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Orchestrator step " + name + " was interrupted", e);
+        }
     }
 }
