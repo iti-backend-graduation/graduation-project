@@ -209,7 +209,7 @@ When the answer suggests a service request (for example "A customer lost their d
 - **Prompt injection:** source text is escaped so it cannot close its tag, and the system prompt treats source text as data, never instructions.
 - **Clarifying questions:** when the sources give different answers depending on a missing detail ("What is the card limit?"), the copilot returns `clarificationQuestion` instead of guessing. `answer` then holds the same question and there are no citations.
 - **Limits:** questions are 1–1000 characters (400 `VALIDATION_FAILED` otherwise). Each user can ask 10 questions per minute (429 `TOO_MANY_REQUESTS`).
-- **Token usage:** every model call is recorded in `ai_usage` and can be queried at `/api/admin/ai-usage`.
+- **Token usage:** every chat call (step `ANSWER_GENERATION`) and every embedding call (step `EMBEDDING`, for ingestion and questions) is recorded in `ai_usage` and can be queried at `/api/admin/ai-usage`. If the provider reports no token count for an embedding, the row still counts the call with 0 tokens. A failure to record usage is logged and never fails the answer or the embedding.
 
 ### Agents
 
@@ -224,8 +224,9 @@ When the answer suggests a service request (for example "A customer lost their d
 - **Flow:** retrieve → answer → policy check → request draft (only when the answer suggests one).
 - **Termination:** the run ends when an answer passes the policy check, the model refuses, or the model asks a clarifying question.
 - **Iteration limit:** at most 3 attempts; retries search wider (5 sources, then 10). After 3 failed checks the copilot refuses.
-- **Timeouts:** every step has a timeout (`copilot.orchestrator.step-timeout`, 30 s).
+- **Timeouts:** every step has a timeout (`copilot.orchestrator.step-timeout`, 30 s). A step that runs past it is interrupted, so a slow model call does not keep running, and the fallback steps have the same timeout.
 - **Fallback:** any error or timeout falls back to plain retrieve-and-answer, which is still policy-checked.
+- **Policy check:** deterministic rules, no model call. The answer must share a meaningful term with its cited evidence, and every number in it (amounts, limits, days, times) must appear in that evidence. It does not prove that every sentence is supported; the required citations and the evaluation do that.
 - **Logging:** the correlation ID is carried into every step's log lines.
 
 ### Evaluation
@@ -311,7 +312,7 @@ The moves are methods on the `ServiceRequest` entity (`submit`, `approve`, `edit
 - **Four-eyes rule:** a supervisor cannot decide on a request they created (403).
 - **Duplicate execution** is stopped three times: the state check (`EXECUTED` cannot execute again), `@Version` optimistic locking (of two simultaneous calls, one gets 409), and a unique `execution_outcomes.request_id`.
 - **Audit:** create, update, submit, every decision and every execution are written to `audit_events` with the correlation ID. Decisions are also kept in `approval_decisions`, and outcomes in `execution_outcomes`.
-- **Request Preparation Agent:** when the copilot suggests a service request, the agent returns a typed `RequestDraft` (category, description with the cited procedures, missing fields). It has no dependencies, so it cannot submit, approve or execute anything. The employee creates the real draft through `POST /api/requests`, so the same validation and ownership rules apply.
+- **Request Preparation Agent:** when the copilot suggests a service request, the agent returns a typed `RequestDraft` (category, description with the cited procedures, missing fields). It has no dependencies, so it cannot submit, approve or execute anything. The employee creates the real draft through `POST /api/requests`, so the same validation and ownership rules apply. It uses deterministic keyword rules and does not call the model, so its drafts are free and repeatable.
 
 Migrations: V40 (requests and history) and V41 (decisions and outcomes).
 
