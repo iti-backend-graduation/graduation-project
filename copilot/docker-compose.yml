@@ -6,6 +6,7 @@ services:
       POSTGRES_DB: ${DB_NAME:-copilot}
       POSTGRES_USER: ${DB_USER:-copilot}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-copilot}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
     ports:
       - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
@@ -30,7 +31,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (at least 32 characters) in your .env file}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   copilot-db-data:
