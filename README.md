@@ -316,6 +316,10 @@ The moves are methods on the `ServiceRequest` entity (`submit`, `approve`, `edit
 
 Migrations: V40 (requests and history) and V41 (decisions and outcomes).
 
+### Running in production mode
+
+For a shared deployment set `SPRING_PROFILES_ACTIVE=prod` in `.env`. This turns off Swagger UI and `/v3/api-docs`, does not create the demo users (`employee1`, `supervisor1`), and makes `DB_PASSWORD` mandatory. Leave it empty for local evaluation, where Swagger and the demo users stay available. `JWT_SECRET` must always be set to a random value of at least 32 characters.
+
 ## Acceptance Demo
 
 The completed project should demonstrate:
