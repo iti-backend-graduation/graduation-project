@@ -333,6 +333,82 @@ The completed project should demonstrate:
 7. Automated tests verify security, workflow integrity, retrieval, and failure handling.
 8. The application runs using the documented Docker configuration.
 
+### Repeatable demo scenario
+
+Verified end to end on a clean Docker start. Commands are for macOS/Linux shells (on Windows use Git Bash, or the requests in `copilot/http/`). Requires `curl`, `jq`, and a `.env` with `GEMINI_API_KEY` and a 32+ character `JWT_SECRET`.
+
+> Stop any instance of the app running from your IDE first. Both cannot use port 8080, and `localhost` may reach the IDE copy instead of the container.
+
+**1. Start clean**
+
+```bash
+cd copilot
+docker compose down -v
+docker compose up --build -d
+curl -s http://localhost:8080/actuator/health/readiness
+```
+
+**2. Log in as both demo users**
+
+```bash
+EMP=$(curl -s -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' -d '{"username":"employee1","password":"Employee#123"}' | jq -r .accessToken)
+SUP=$(curl -s -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' -d '{"username":"supervisor1","password":"Supervisor#123"}' | jq -r .accessToken)
+```
+
+**3. Ingest the corpus as the supervisor** (about 4 minutes; the pause keeps under the free-tier embedding limit)
+
+```bash
+for f in docs/*.md docs-src/*.md docs-src/*.pdf; do
+  curl -s -o /dev/null -w "$f %{http_code}\n" -X POST http://localhost:8080/api/admin/documents -H "Authorization: Bearer $SUP" -F "file=@$f"
+  sleep 12
+done
+```
+
+Expected: 16 files with `201` (253 chunks). A `500` is usually the provider rate limit; upload that file again a minute later.
+
+**4. Ask questions as the employee**
+
+```bash
+ask() { curl -s -X POST http://localhost:8080/api/copilot/ask -H "Authorization: Bearer $EMP" -H 'Content-Type: application/json' -d "{\"question\":\"$1\"}" | jq '{refused, answer, citations, requestDraft}'; }
+ask "What should a customer do immediately if their debit card is lost or stolen?"
+ask "What is the current exchange rate of the US dollar to the Egyptian pound today?"
+ask "A customer lost their card and needs a replacement card issued. Can you help me open a request?"
+```
+
+Expected: a cited answer from `02-lost-stolen-card-procedure.md`; a refusal; a cited answer with a `CARD_SERVICE` request draft listing the missing fields.
+
+**5. Create and submit a request as the employee; try to approve it**
+
+```bash
+API=http://localhost:8080
+ID=$(curl -s -X POST $API/api/requests -H "Authorization: Bearer $EMP" -H 'Content-Type: application/json' -d '{"category":"CARD_SERVICE","customerReference":"CUST-1001","cardLastFour":"4321","description":"Customer lost their debit card; card already blocked. Please issue a replacement card."}' | jq -r .id)
+curl -s -X POST $API/api/requests/$ID/submit -H "Authorization: Bearer $EMP" | jq .status
+curl -s -o /dev/null -w "employee approve: %{http_code}\n" -X POST $API/api/approvals/$ID/approve -H "Authorization: Bearer $EMP"
+```
+
+Expected: `PENDING_APPROVAL`, then `403`.
+
+**6. Review, approve and execute as the supervisor**
+
+```bash
+curl -s -o /dev/null -w "execute before approval: %{http_code}\n" -X POST $API/api/approvals/$ID/execute -H "Authorization: Bearer $SUP"
+curl -s -X POST $API/api/approvals/$ID/approve -H "Authorization: Bearer $SUP" | jq .decision
+curl -s -X POST $API/api/approvals/$ID/execute -H "Authorization: Bearer $SUP" | jq '{status, message}'
+curl -s -o /dev/null -w "second execute: %{http_code}\n" -X POST $API/api/approvals/$ID/execute -H "Authorization: Bearer $SUP"
+curl -s $API/api/requests/$ID -H "Authorization: Bearer $EMP" | jq '[.history[] | "\(.oldValue) -> \(.newValue)"]'
+```
+
+Expected: `409`, `APPROVED`, `EXECUTED` with a "Simulated:" message, `409`, and the history `DRAFT -> PENDING_APPROVAL -> APPROVED -> EXECUTED`.
+
+**7. Check the audit trail and AI usage**
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select action, entity_type, count(*) from audit_events group by 1,2 order by 1;"'
+curl -s $API/api/admin/ai-usage -H "Authorization: Bearer $SUP" | jq '.[0]'
+```
+
+Expected: login, access-denied and service-request lifecycle events, and AI usage rows with step, model, tokens and estimated cost.
+
 ## Scope & Priorities
 
 All core features above are mandatory for the capstone. Microservices, cloud deployment, advanced retrieval, bilingual AI, and advanced monitoring are **optional bonuses** and should not displace mandatory work.
