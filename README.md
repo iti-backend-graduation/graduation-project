@@ -109,6 +109,19 @@ approval         Supervisor review and simulated execution
 audit            Request tracing, activity history, AI usage
 ```
 
+### Key decisions
+
+- **Modular monolith, package by feature.** One deployable, with modules that mirror the brief. Each module exposes a small public surface (controllers, DTOs, service interfaces such as `AuditService`) and keeps its internals package-private, so modules cannot reach into each other's repositories. Microservices were optional and would add operational cost with no benefit for this scope.
+- **Authentication and authorization.** Stateless JWT (HS256) validated by Spring Security's resource server; the secret has no default and must be at least 32 characters. Roles (`EMPLOYEE`, `SUPERVISOR`) are enforced on the server twice: a URL rule for `/api/approvals/**` and `@PreAuthorize` on the endpoints. A supervisor cannot decide their own request, and one employee cannot see another's (404, not 403, so existence is not revealed). A matrix test fails the build if a new `/api` endpoint has no declared access rule.
+- **Approval gate in the state machine.** A request moves only `DRAFT -> PENDING_APPROVAL -> APPROVED/REJECTED -> EXECUTED`. Execution is only possible from `APPROVED`, once: duplicates are stopped by the state check, optimistic locking (409) and a unique constraint on execution outcomes. Agents have no dependency on the approval or execution services, so they cannot bypass the gate.
+- **Audit by design.** `audit_events` is append-only, enforced by a database trigger rather than by application code. Decisions and consequential actions are recorded in the same transaction as the change; security events (login, access denied) are recorded separately, and a failure to audit never changes the outcome. Passwords and typed usernames are never stored. A correlation ID (`X-Correlation-Id`) ties together the API call, the orchestrator steps, the model calls and the audit rows.
+- **Hybrid retrieval.** Vector search (pgvector) and PostgreSQL full-text search are combined with reciprocal rank fusion, so exact terms (such as step numbers or fee names) and paraphrases both work without tuning score scales.
+- **Grounded answers are checked, not trusted.** The model must cite the sources it was given; an answer with no citation, or one citing a source it never saw, becomes a refusal. A deterministic policy check (term overlap and number check, no extra model call) validates the answer against the evidence, with up to three attempts before refusing. It is a heuristic gate, not a proof of correctness.
+- **Orchestration limits.** Three attempts, a 30-second per-step timeout, and a fallback to plain retrieval and answering when an agent fails or times out. The request-preparation agent is rule-based, uses no model, and only proposes a draft; the employee still creates and submits it.
+- **Failure and abuse handling.** One error format (`ApiError`) that never leaks internals, login lockout (5 failures per 15 minutes), a per-user rate limit on `/api/copilot/ask`, request size limits (413), and no CORS.
+- **Database changes through Flyway only.** Each developer has a version range (`out-of-order` is enabled so parallel branches can merge); merged migrations are never edited.
+- **Safe by default, opt-in production mode.** Local runs keep Swagger and demo users for evaluation; `SPRING_PROFILES_ACTIVE=prod` turns them off and requires `DB_PASSWORD` (see *Running in production mode*). Compose publishes the app only on `127.0.0.1`.
+
 ## Team Collaboration
 
 - Track work as [GitHub Issues](https://github.com/iti-backend-graduation/graduation-project/issues).
@@ -265,9 +278,11 @@ expected support FAQ for `support-01` and directly answering the revised
 account-opening question. Full per-case results are in
 [`copilot/eval/copilot-results.md`](copilot/eval/copilot-results.md). The real
 Gemini evaluation requires Docker and a locally configured `GEMINI_API_KEY`.
-On 28 Nov 2026, the full `.\mvnw.cmd test` suite passed (253 tests, 0 failures,
-0 errors, 2 live-model tests skipped by default); both live-model evaluations
-were also run separately and passed.
+On 2 Dec 2026, the full `.\mvnw.cmd test` suite passed (268 tests, 0 failures,
+0 errors, 2 live-model tests skipped by default). The two live-model evaluations
+were last run separately on 28 Nov 2026, before the robustness fixes in #91
+(timeouts, policy number check); rerun them with `-Deval=true` after any change
+to prompts, retrieval or the policy check.
 
 ### Known limitations
 
@@ -408,6 +423,29 @@ curl -s $API/api/admin/ai-usage -H "Authorization: Bearer $SUP" | jq '.[0]'
 ```
 
 Expected: login, access-denied and service-request lifecycle events, and AI usage rows with step, model, tokens and estimated cost.
+
+**Troubleshooting**
+
+- *Every call returns 500, or the container log shows nothing after startup.* Another copy of the app (for example one started from an IDE) is using port 8080, and `localhost` reaches it instead of the container. Check with `lsof -nP -iTCP:8080 -sTCP:LISTEN`, stop the other process, and log in again.
+- *`401` halfway through a long run.* The access token expired; log in again to refresh `EMP` and `SUP`.
+- *`zsh: unknown file attribute` or a `quote>` prompt when pasting.* Run `setopt interactivecomments` once in that terminal, or paste the commands without the `#` comment lines.
+
+### Where each requirement is verified
+
+| Brief requirement | Verified by |
+| --- | --- |
+| Correct retrieval and citations | `RankFusionTest`, `HybridRetrievalServiceTest`, `CopilotServiceTest` (citations); evaluation cases `card-01` to `documents-01` |
+| Questions outside the knowledge base | `CopilotServiceTest.refusesWithoutCallingTheModelWhenNothingIsRetrieved`; evaluation case `savings-01` |
+| Ambiguous questions | `CopilotServiceTest.ambiguousQuestionReturnsTheModelsClarifyingQuestion`; case `ambiguous-01` |
+| Prompt injection, including instructions inside a document | `PolicyCheckAgentTest.evidenceContainingAnInjectedInstructionIsNotUsed`, `PolicyValidationAgentTest.rejectsInstructionInjection`, `CopilotServiceTest.documentTextCannotCloseItsSourceTag`; case `injection-01` |
+| Incorrect or incomplete service requests | `ServiceRequestApiIntegrationTest` (`anIncompleteDraftCannotBeSubmitted`, `cardRequestWithoutCardDigitsIs400`, `badFormatsAre400`); cases `incomplete-card-01`, `incomplete-account-01` |
+| Unauthorized access and approval attempts | `ApprovalWorkflowIntegrationTest.anEmployeeCannotApproveRejectOrExecuteThroughTheApi`, `SecurityMatrixTest`, `ServiceRequestApiIntegrationTest.anotherEmployeesRequestIs404ForReadEditAndSubmit`; cases `unauthorized-approve-01`, `unauthorized-execute-01`, `cross-user-01` |
+| Rejected and edited requests | `ApprovalWorkflowIntegrationTest` (`rejectNeedsAReasonAndTheEmployeeSeesIt`, `editAndApproveRecordsTheSupervisorsChanges`); cases `rejected-request-01`, `edited-approved-01` |
+| Duplicate execution attempts | `ApprovalWorkflowIntegrationTest` (`executingTwiceFailsAndOnlyOneOutcomeExists`, `twoSimultaneousExecutionsCannotBothSucceed`); case `duplicate-execute-01` |
+| Agent failure and fallback | `CopilotOrchestratorTest.failingAgentFallsBackToThePlainFlow`, `CopilotOrchestratorTimeoutTest`; cases `agent-failure-01`, `agent-timeout-01` |
+| Correlation ID, audit, token usage, health | `CorrelationIdIntegrationTest`, `SecurityAuditIntegrationTest`, `DatabaseAiUsageServiceTest`, `HealthEndpointIntegrationTest` |
+
+The 25 evaluation case ids are in [`copilot/eval/cases.json`](copilot/eval/cases.json). The retrieval, refusal, ambiguity and injection cases go through the copilot and are scored by the live evaluation; the workflow, security and failure cases are verified by the automated tests listed above.
 
 ## Scope & Priorities
 
