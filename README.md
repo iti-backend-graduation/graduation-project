@@ -121,7 +121,6 @@ audit            Request tracing, activity history, AI usage
 - **Failure and abuse handling.** One error format (`ApiError`) that never leaks internals, login lockout (5 failures per 15 minutes), a per-user rate limit on `/api/copilot/ask`, request size limits (413), and no CORS.
 - **Database changes through Flyway only.** Each developer has a version range (`out-of-order` is enabled so parallel branches can merge); merged migrations are never edited.
 - **Safe by default, opt-in production mode.** Local runs keep Swagger and demo users for evaluation; `SPRING_PROFILES_ACTIVE=prod` turns them off and requires `DB_PASSWORD` (see *Running in production mode*). Compose publishes the app only on `127.0.0.1`.
-
 ## Team Collaboration
 
 - Track work as [GitHub Issues](https://github.com/iti-backend-graduation/graduation-project/issues).
@@ -180,6 +179,19 @@ into Postman for authentication, document, copilot, request, approval, and
 operations API examples. Configure the local document file paths in the
 collection variables before running ingestion requests.
 
+Supervisor document management endpoints are `POST /api/admin/documents` (upload),
+`GET /api/admin/documents` (list), `POST /api/admin/documents/{id}/reindex`,
+and `DELETE /api/admin/documents/{id}`. Re-indexing preserves source text, chunk
+IDs, and citations while recomputing embeddings transactionally and incrementing
+the document version. Delete removes a document and its chunks in one transaction.
+Unsupported, malformed, or unreadable files return `400 INVALID_DOCUMENT` without
+changing the existing knowledge base.
+
+`GET /actuator/health/readiness` checks the database, pgvector extension/vector
+column, and Gemini model availability. The Gemini check uses its non-generative
+model metadata endpoint (no prompt or token use), has a 1.5-second network timeout,
+and caches results for 15 seconds. Health details remain hidden from anonymous callers.
+
 The Gemini embedding model is `gemini-embedding-001`; document chunks use 768
 dimensions. Flyway migration V21 switches the existing vector schema and removes
 old provider embeddings, which cannot be reused after an embedding-model change.
@@ -190,11 +202,11 @@ Code: `copilot/src/main/java/com/bm/copilot/retrieval` and `.../copilot`. Demo r
 
 ### Hybrid retrieval
 
-1. **Semantic search:** the question is embedded and compared with every chunk by pgvector cosine distance (`<=>`). Hits below `copilot.retrieval.min-similarity` (0.5) are dropped.
+1. **Semantic search:** the question is embedded and compared with every chunk by pgvector cosine distance (`<=>`). Hits below `copilot.retrieval.min-similarity` (0.6) are dropped. This threshold retained all answerable cases in the current evaluation corpus while enabling two correct early refusals.
 2. **Keyword search:** PostgreSQL full-text search (`tsvector`, English dictionary). The question's words are OR-ed, so a long natural question still matches, and `ts_rank` puts chunks with more and rarer matches first.
-3. **Ranking with Reciprocal Rank Fusion (RRF):** each search returns its top 20; every chunk scores `Σ 1 / (60 + rank)` over the lists it appears in, and the top 5 are kept. RRF uses ranks only, so the two very different score scales never need to be compared.
+3. **Ranking with Reciprocal Rank Fusion (RRF):** each search returns its top 20; every chunk scores `Σ 1 / (60 + rank)` over the lists it appears in. A deterministic metadata reranker then gives a small boost to candidates whose source filename contains query terms, and the top 5 are kept. RRF uses ranks only, so the two very different score scales never need to be compared.
 
-Equal scores are ordered by file name and chunk index, so the same question always gets the same sources. All values are bound SQL parameters.
+Equal scores are ordered by file name and chunk ID, so the same question always gets the same sources. The reranker uses query overlap with source filename, section, and chunk text; it does not change evidence text. All SQL values are bound parameters. The live evaluation report compares retrieval-only Hit@1/Hit@5 and mean reciprocal rank (MRR) before and after reranking for the same golden questions.
 
 ### Grounded answers
 
@@ -207,7 +219,7 @@ Equal scores are ordered by file name and chunk index, so the same question alwa
 ```json
 {
   "answer": "The replacement fee for a lost debit card is EGP 100.",
-  "citations": [{ "documentName": "02-lost-stolen-card-procedure.md", "page": null, "section": "5.2 Replacement Fee" }],
+  "citations": [{ "documentName": "02-lost-stolen-card-procedure.md", "page": null, "section": "5.2 Replacement Fee", "chunkId": "7fc4410c-02c2-42de-a190-cf2ae291c862" }],
   "refused": false,
   "suggestServiceRequest": false,
   "requestDraft": null,
@@ -233,14 +245,16 @@ When the answer suggests a service request (for example "A customer lost their d
 | Knowledge Retrieval Agent | search the knowledge base | call the model or change data |
 | Policy Check Agent | check the answer against its cited evidence | rewrite the answer |
 | Request Preparation Agent | return a request draft | submit, approve or execute a request |
+| Request Submission Agent tool | submit the employee's selected complete draft for supervisor review | approve or execute a request |
 
-- **Flow:** retrieve → answer → policy check → request draft (only when the answer suggests one).
+- **Flow:** retrieve → answer → policy check → request draft (only when the answer suggests one). Request submission is a separate, explicit employee action through `POST /api/copilot/tools/submit-request`; it never runs automatically as part of answering.
 - **Termination:** the run ends when an answer passes the policy check, the model refuses, or the model asks a clarifying question.
 - **Iteration limit:** at most 3 attempts; retries search wider (5 sources, then 10). After 3 failed checks the copilot refuses.
 - **Timeouts:** every step has a timeout (`copilot.orchestrator.step-timeout`, 30 s). A step that runs past it is interrupted, so a slow model call does not keep running, and the fallback steps have the same timeout.
 - **Fallback:** any error or timeout falls back to plain retrieve-and-answer, which is still policy-checked.
 - **Policy check:** deterministic rules, no model call. The answer must share a meaningful term with its cited evidence, and every number in it (amounts, limits, days, times) must appear in that evidence. It does not prove that every sentence is supported; the required citations and the evaluation do that.
 - **Logging:** the correlation ID is carried into every step's log lines.
+- **Approval-gated write tool:** the submission tool accepts a validated request UUID, checks ownership and request completeness, and only transitions the request to `PENDING_APPROVAL`. Supervisor approval and the existing execution endpoint remain separate; this tool cannot approve or execute.
 
 ### Evaluation
 
@@ -313,6 +327,7 @@ The moves are methods on the `ServiceRequest` entity (`submit`, `approve`, `edit
 | `POST /api/requests` | employee | creates a `DRAFT` owned by the caller |
 | `PUT /api/requests/{id}` | owner | only while `DRAFT` |
 | `POST /api/requests/{id}/submit` | owner | the request must be complete; moves to `PENDING_APPROVAL` |
+| `POST /api/copilot/tools/submit-request` | employee | body is `{"requestId":"<uuid>"}`; explicit write tool applies the same owner/completeness checks and moves only to `PENDING_APPROVAL` |
 | `GET /api/requests/mine` | employee | the caller's own requests |
 | `GET /api/requests/{id}` | owner or supervisor | details and full history |
 | `GET /api/approvals/queue` | supervisor | every `PENDING_APPROVAL` request |
