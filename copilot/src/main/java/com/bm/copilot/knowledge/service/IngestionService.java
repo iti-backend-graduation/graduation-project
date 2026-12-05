@@ -51,10 +51,17 @@ public class IngestionService {
         DocumentExtractor extractor = extractors.stream()
                 .filter(candidate -> candidate.supports(fileName))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Only PDF and Markdown files are supported"));
+                .orElseThrow(() -> new InvalidDocumentException("Only PDF and Markdown files are supported"));
         log.info("Knowledge extraction stage: file={}, extractor={}", fileName,
                 extractor.getClass().getSimpleName());
-        List<ExtractedSection> extracted = extractor.extract(content);
+        List<ExtractedSection> extracted;
+        try {
+            extracted = extractor.extract(content);
+        } catch (java.io.IOException | IllegalArgumentException exception) {
+            log.warn("Document extraction rejected: file={}, errorType={}", fileName,
+                    exception.getClass().getSimpleName());
+            throw new InvalidDocumentException("The uploaded document is invalid or unreadable", exception);
+        }
         List<ExtractedSection> cleaned = extracted.stream()
                 .map(section -> new ExtractedSection(cleaner.clean(section.text()), section.page(), section.section()))
                 .filter(section -> !section.text().isBlank())
@@ -62,6 +69,9 @@ public class IngestionService {
         log.info("Knowledge clean stage: file={}, extractedSections={}, cleanedSections={}",
                 fileName, extracted.size(), cleaned.size());
         List<Chunker.ChunkDraft> chunks = chunker.chunk(cleaned);
+        if (chunks.isEmpty()) {
+            throw new InvalidDocumentException("The uploaded document contains no readable text");
+        }
         log.info("Knowledge chunk stage: file={}, chunkCount={}", fileName, chunks.size());
         String format = fileName.toLowerCase().endsWith(".pdf") ? "PDF" : "MARKDOWN";
         int version = documentRepository.countByFileName(fileName) + 1;
@@ -69,8 +79,8 @@ public class IngestionService {
                 .max(Integer::compareTo).orElse(null);
         Document document = new Document(UUID.randomUUID(), fileName, format, hash, version,
                 pageCount, OffsetDateTime.now());
-        documentRepository.save(document);
-        int indexed = indexer.index(document, chunks, embedder);
+        Document savedDocument = documentRepository.save(document);
+        int indexed = indexer.index(savedDocument, chunks, embedder);
         log.info("Knowledge index stage complete: file={}, documentId={}, indexedChunks={}",
                 fileName, document.getId(), indexed);
         return new IngestionResult(IngestionResult.Status.INGESTED, document.getId(), indexed);

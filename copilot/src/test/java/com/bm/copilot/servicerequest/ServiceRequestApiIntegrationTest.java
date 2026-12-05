@@ -146,6 +146,26 @@ class ServiceRequestApiIntegrationTest {
     }
 
     @Test
+    void explicitSubmissionToolValidatesItsSchemaAndOnlyQueuesForApproval() throws Exception {
+        String id = createdId(employee, CARD_REQUEST);
+
+        mockMvc.perform(post("/api/copilot/tools/submit-request").header("Authorization", employee)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.violations[0].field").value("requestId"));
+
+        mockMvc.perform(post("/api/copilot/tools/submit-request").header("Authorization", employee)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\"" + id + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"));
+
+        mockMvc.perform(get("/api/approvals/queue").header("Authorization", supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + id + "')]").exists());
+    }
+
+    @Test
     void anIncompleteDraftCannotBeSubmitted() throws Exception {
         String id = createdId(employee, "{\"category\":\"DIGITAL_BANKING\",\"description\":\"Reset app login\"}");
 

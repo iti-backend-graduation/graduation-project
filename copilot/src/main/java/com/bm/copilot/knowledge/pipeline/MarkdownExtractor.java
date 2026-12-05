@@ -12,7 +12,8 @@ import java.util.List;
 public class MarkdownExtractor implements DocumentExtractor {
     @Override
     public boolean supports(String fileName) {
-        return fileName != null && fileName.toLowerCase().endsWith(".md");
+        return fileName != null && (fileName.toLowerCase().endsWith(".md")
+                || fileName.toLowerCase().endsWith(".markdown"));
     }
 
     @Override

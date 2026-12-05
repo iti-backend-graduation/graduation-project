@@ -88,8 +88,9 @@ public class ChunkSearchRepository {
 
     private static RetrievedChunk toChunk(java.sql.ResultSet rs) throws java.sql.SQLException {
         Integer page = (Integer) rs.getObject("page");
-        Citation citation = new Citation(rs.getString("file_name"), page, rs.getString("section"));
-        return new RetrievedChunk(rs.getObject("id", UUID.class), rs.getString("text"), citation,
+        UUID chunkId = rs.getObject("id", UUID.class);
+        Citation citation = new Citation(rs.getString("file_name"), page, rs.getString("section"), chunkId);
+        return new RetrievedChunk(chunkId, rs.getString("text"), citation,
                 rs.getDouble("score"));
     }
 }

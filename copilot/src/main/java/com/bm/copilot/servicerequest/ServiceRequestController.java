@@ -1,5 +1,6 @@
 package com.bm.copilot.servicerequest;
 
+import com.bm.copilot.copilot.agent.RequestSubmissionAgent;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -21,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ServiceRequestController {
 
     private final ServiceRequestService service;
+    private final RequestSubmissionAgent submissionAgent;
 
-    public ServiceRequestController(ServiceRequestService service) {
+    public ServiceRequestController(ServiceRequestService service, RequestSubmissionAgent submissionAgent) {
         this.service = service;
+        this.submissionAgent = submissionAgent;
     }
 
     /** Creates a DRAFT owned by the caller. */
@@ -42,7 +45,7 @@ public class ServiceRequestController {
     /** Sends the caller's own DRAFT to supervisor review. */
     @PostMapping("/{id}/submit")
     public ServiceRequestResponse submit(@PathVariable UUID id) {
-        return service.submit(id);
+        return submissionAgent.run(new RequestSubmissionAgent.Input(id));
     }
 
     @GetMapping("/mine")

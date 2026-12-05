@@ -45,7 +45,23 @@ class HybridRetrievalServiceTest {
         verifyNoInteractions(repository);
     }
 
+    @Test
+    void metadataRerankingPromotesCandidatesFromTheNamedProcedure() {
+        RetrievedChunk unrelated = chunk("other.md", 0.9);
+        RetrievedChunk matching = chunk("02-lost-stolen-card-procedure.md", 0.8);
+        when(repository.semanticSearch(any(), anyInt())).thenReturn(List.of(unrelated, matching));
+        when(repository.keywordSearch(anyString(), anyInt())).thenReturn(List.of(unrelated, matching));
+
+        List<RetrievedChunk> results = service.search("stolen card", 2);
+
+        assertThat(results).extracting(RetrievedChunk::chunkId).containsExactly(matching.chunkId(), unrelated.chunkId());
+    }
+
     private static RetrievedChunk chunk(double similarity) {
         return new RetrievedChunk(UUID.randomUUID(), "text", new Citation("doc.md", null, "S"), similarity);
+    }
+
+    private static RetrievedChunk chunk(String fileName, double similarity) {
+        return new RetrievedChunk(UUID.randomUUID(), "text", new Citation(fileName, null, "S"), similarity);
     }
 }
