@@ -18,6 +18,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import com.bm.copilot.knowledge.service.InvalidDocumentException;
 
 /** Turns exceptions into the standard {@link ApiError} response. The only place that maps exceptions to HTTP status codes. */
 @RestControllerAdvice
@@ -28,6 +29,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     ResponseEntity<ApiError> handleNotFound(NotFoundException ex, HttpServletRequest request) {
         return build(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidDocumentException.class)
+    ResponseEntity<ApiError> handleInvalidDocument(InvalidDocumentException ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "INVALID_DOCUMENT", ex.getMessage(), request);
     }
 
     @ExceptionHandler(ConflictException.class)

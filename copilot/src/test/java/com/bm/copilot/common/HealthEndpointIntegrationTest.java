@@ -1,16 +1,19 @@
 package com.bm.copilot.common;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.bm.copilot.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Health and readiness are public and minimal; nothing else of the actuator is reachable. */
 @SpringBootTest
@@ -20,6 +23,14 @@ class HealthEndpointIntegrationTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @MockitoBean
+    com.bm.copilot.health.LlmHealthIndicator llmHealthIndicator;
+
+    @org.junit.jupiter.api.BeforeEach
+    void geminiProbeIsIsolatedFromHealthEndpointTests() {
+        when(llmHealthIndicator.health()).thenReturn(Health.up().build());
+    }
 
     @Test
     void healthIsPublicAndShowsOnlyTheStatus() throws Exception {

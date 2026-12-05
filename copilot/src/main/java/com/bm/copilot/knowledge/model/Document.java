@@ -77,4 +77,9 @@ public class Document {
     public OffsetDateTime getIngestedAt() {
         return ingestedAt;
     }
+
+    public void markReindexed(OffsetDateTime timestamp) {
+        version++;
+        ingestedAt = timestamp;
+    }
 }

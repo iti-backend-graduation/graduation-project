@@ -1,23 +1,9 @@
 package com.bm.copilot.identity;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-
 import com.bm.copilot.TestcontainersConfiguration;
 import com.bm.copilot.copilot.AskResponse;
 import com.bm.copilot.copilot.agent.CopilotOrchestrator;
 import com.jayway.jsonpath.JsonPath;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,6 +21,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 /**
  * The permission table of the whole API: every endpoint against anonymous, employee and supervisor callers,
@@ -71,10 +69,13 @@ class SecurityMatrixTest {
             new Row("GET", "/api/requests/{id}", D, A, A),
             new Row("PUT", "/api/requests/{id}", D, A, A),
             new Row("POST", "/api/requests/{id}/submit", D, A, A),
+            new Row("POST", "/api/copilot/tools/submit-request", D, A, A),
             // supervisor only
             new Row("GET", "/api/admin/ai-usage", D, D, A),
             new Row("GET", "/api/admin/documents", D, D, A),
             new Row("POST", "/api/admin/documents", D, D, A),
+            new Row("POST", "/api/admin/documents/{id}/reindex", D, D, A),
+            new Row("DELETE", "/api/admin/documents/{id}", D, D, A),
             new Row("GET", "/api/approvals/queue", D, D, A),
             new Row("POST", "/api/approvals/{id}/approve", D, D, A),
             new Row("POST", "/api/approvals/{id}/reject", D, D, A),
@@ -175,6 +176,7 @@ class SecurityMatrixTest {
         return switch (method) {
             case "POST" -> post(path).contentType(MediaType.APPLICATION_JSON).content("{}");
             case "PUT" -> put(path).contentType(MediaType.APPLICATION_JSON).content("{}");
+            case "DELETE" -> delete(path);
             default -> get(path);
         };
     }

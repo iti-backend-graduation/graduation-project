@@ -1,22 +1,18 @@
 package com.bm.copilot.knowledge.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import com.bm.copilot.knowledge.model.Document;
-import com.bm.copilot.knowledge.pipeline.Chunker;
-import com.bm.copilot.knowledge.pipeline.DocumentExtractor;
-import com.bm.copilot.knowledge.pipeline.Embedder;
-import com.bm.copilot.knowledge.pipeline.Indexer;
-import com.bm.copilot.knowledge.pipeline.TextCleaner;
+import com.bm.copilot.knowledge.pipeline.*;
 import com.bm.copilot.knowledge.repository.DocumentRepository;
+import org.junit.jupiter.api.Test;
+
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 class IngestionServiceTest {
     private final DocumentRepository documents = org.mockito.Mockito.mock(DocumentRepository.class);
@@ -32,6 +28,7 @@ class IngestionServiceTest {
         when(extractor.extract(any())).thenReturn(
                 List.of(new com.bm.copilot.knowledge.model.ExtractedSection("Card fees", null, "Fees")));
         when(documents.countByFileName("policy.md")).thenReturn(0);
+        doAnswer(invocation -> invocation.getArgument(0)).when(documents).save(any(Document.class));
         when(indexer.index(any(), any(), any())).thenReturn(1);
 
         IngestionResult result = service.ingest("policy.md", "source".getBytes());
