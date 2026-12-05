@@ -53,7 +53,9 @@ class ChunkSearchRepositoryTest {
         List<RetrievedChunk> results = searchRepository.semanticSearch(query, 5);
 
         assertThat(results).hasSize(2);
-        assertThat(results.get(0).citation()).isEqualTo(new Citation("fees.pdf", 2, "Card fees"));
+        assertThat(results.get(0).citation()).isEqualTo(
+                new Citation("fees.pdf", 2, "Card fees", results.get(0).chunkId()));
+        assertThat(results.get(0).citation().chunkId()).isEqualTo(results.get(0).chunkId());
         assertThat(results.get(0).score()).isGreaterThan(results.get(1).score());
     }
 

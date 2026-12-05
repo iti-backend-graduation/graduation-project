@@ -26,4 +26,12 @@ public class Indexer {
         chunkRepository.saveAll(chunks);
         return chunks.size();
     }
+
+    public int reindex(List<Chunk> chunks, Embedder embedder) {
+        for (Chunk chunk : chunks) {
+            chunk.setEmbedding(embedder.embed(chunk.getText()));
+        }
+        chunkRepository.saveAll(chunks);
+        return chunks.size();
+    }
 }
