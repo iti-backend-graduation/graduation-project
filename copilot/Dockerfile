@@ -18,5 +18,5 @@ RUN groupadd --system app && useradd --system --gid app app
 COPY --from=build /app/target/*.jar app.jar
 USER app
 
-EXPOSE 8080
+EXPOSE 10000
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

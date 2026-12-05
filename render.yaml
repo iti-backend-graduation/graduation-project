@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: iti-bm-copilot-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: copilot
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: COPILOT_DEMO_USERS_ENABLED
+        value: "true"
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_FLYWAY_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false

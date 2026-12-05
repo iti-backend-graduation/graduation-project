@@ -350,6 +350,10 @@ Migrations: V40 (requests and history) and V41 (decisions and outcomes).
 
 For a shared deployment set `SPRING_PROFILES_ACTIVE=prod` in `.env`. This turns off Swagger UI and `/v3/api-docs`, does not create the demo users (`employee1`, `supervisor1`), and makes `DB_PASSWORD` mandatory. Leave it empty for local evaluation, where Swagger and the demo users stay available. `JWT_SECRET` must always be set to a random value of at least 32 characters.
 
+For a free public educational demo using Render, Neon, and Vercel, follow
+[DEPLOYMENT.md](DEPLOYMENT.md). That setup explicitly enables the synthetic
+demo accounts; anyone can use them, so do not enter real or private data.
+
 ## Acceptance Demo
 
 The completed project should demonstrate:
